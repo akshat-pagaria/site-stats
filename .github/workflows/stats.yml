@@ -1,0 +1,36 @@
+# Every 6 hours: daily visit counts for findgreatarchitecture.com, archistudioai.com and readonkindle.com
+# into stats.json, which the iPhone widget "Site Pulse" reads.
+# One-time setup: Settings -> Secrets and variables -> Actions -> New repository secret
+#   GOATCOUNTER_TOKEN = a read-only GoatCounter API key (GoatCounter: your name, top right -> API -> New API key,
+#   tick only "Read statistics"). If one key can't read all three sites, add GOATCOUNTER_TOKEN_ARCHI and
+#   GOATCOUNTER_TOKEN_ROK as well (FGA works without a key, from its own public data).
+# Check it any time: Actions tab -> "Site stats" -> Run workflow.
+name: Site stats
+on:
+  schedule:
+    - cron: '23 */6 * * *'  # 00:23, 06:23, 12:23, 18:23 UTC, after FGA's own fetch at :07
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: stats
+  cancel-in-progress: false
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch
+        env:
+          GOATCOUNTER_TOKEN: ${{ secrets.GOATCOUNTER_TOKEN }}
+          GOATCOUNTER_TOKEN_FGA: ${{ secrets.GOATCOUNTER_TOKEN_FGA }}
+          GOATCOUNTER_TOKEN_ARCHI: ${{ secrets.GOATCOUNTER_TOKEN_ARCHI }}
+          GOATCOUNTER_TOKEN_ROK: ${{ secrets.GOATCOUNTER_TOKEN_ROK }}
+        run: python3 fetch_stats.py --out stats.json
+      - name: Save
+        run: |
+          git add stats.json
+          if git diff --cached --quiet; then echo "Nothing new."; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Stats $(date -u +%FT%H:%MZ)"
+          git push -q
